@@ -325,10 +325,26 @@ if uploaded_forecast is not None:
 # 8. VALIDASI DATA TRANSAKSI
 # ============================================================
 
-st.markdown(
-    '<div class="main-title"><span class="gold-text">GoldTrack | Dashboard Analitik Toko Emas Cahaya Alam</span></div>',
-    unsafe_allow_html=True
-)
+st.markdown("""
+<div style="display:flex; align-items:center; gap:12px;">
+    <h1 style="
+        color:#D4AF37;
+        font-size:2.5rem;
+        font-weight:750;
+        margin:0;
+        letter-spacing:1px;
+    ">
+        GoldTrack
+    </h1>
+</div>
+<p style="
+    color:#A8A8A8;
+    font-size:1rem;
+    margin-top:8px;
+">
+    Dashboard Analitik Toko Emas Cahaya Alam
+</p>
+""", unsafe_allow_html=True)
 
 st.caption(
     "Data bersifat sintetis (dummy), bukan data operasional nyata toko."
