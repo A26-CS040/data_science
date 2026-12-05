@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -16,14 +17,12 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-GOLD = "#D4AF37"
-COPPER = "#B87333"
-PALETTE = [GOLD, COPPER, "#8C8577", "#E8C766", "#9C7A1E", "#A67C52"]
+# ============================================================
+# 1. KONFIGURASI DIREKTORI DATASET
+# ============================================================
 
-# Direktori utama aplikasi
 BASE_DIR = Path(__file__).resolve().parent
 
-# Fungsi pencarian dataset
 def cari_file(nama):
     for lokasi in (
         BASE_DIR / "data" / nama,
@@ -37,18 +36,67 @@ def cari_file(nama):
     return None
 
 
-# Daftar lokasi dataset
 FILES = {
     "transaksi": cari_file("transaksi_bersih.csv"),
     "prediksi": cari_file("prediksi_7_hari.csv"),
-    "harian": cari_file("harian_agregat.csv"),
+    "agregat": cari_file("harian_agregat.csv"),
     "train": cari_file("fitur_harian_train.csv"),
     "test": cari_file("fitur_harian_test.csv"),
 }
 
+# Mencari file Excel transaksi mentah
+excel_candidates = [
+    BASE_DIR / "data",
+    BASE_DIR,
+    Path("data"),
+    Path(".")
+]
+
+FILES["mentah"] = None
+
+for folder in excel_candidates:
+    if folder.exists():
+        hasil = list(folder.glob("dummy_transaksi_toko_emas_*.xlsx"))
+        if hasil:
+            FILES["mentah"] = str(hasil[0])
+            break
+
 
 # ============================================================
-# STYLE
+# 2. KONFIGURASI WARNA
+# ============================================================
+
+GOLD = "#D4AF37"
+COPPER = "#B87333"
+
+PALETTE = [
+    GOLD,
+    COPPER,
+    "#8C8577",
+    "#E8C766",
+    "#9C7A1E",
+    "#A67C52"
+]
+
+# ============================================================
+# 3. KOLOM WAJIB DATA TRANSAKSI
+# ============================================================
+
+REQUIRED_TX = [
+    "tanggal",
+    "nama_barang",
+    "kategori_barang",
+    "jenis_emas",
+    "ongkos_bikin",
+    "berat_emas",
+    "harga_emas",
+    "total_harga_emas",
+    "total_bayar"
+]
+
+
+# ============================================================
+# 4. STYLING DASHBOARD
 # ============================================================
 
 st.markdown("""
@@ -56,43 +104,53 @@ st.markdown("""
 .stApp {
     background-color: #0e1117;
 }
+
 [data-testid="stSidebar"] {
     background-color: #171a21;
 }
+
 .main-title {
-    font-size: 2.3rem;
-    font-weight: 800;
+    font-size: 2.2rem;
+    font-weight: 750;
     margin-bottom: 0;
 }
+
 .gold-text {
     color: #D4AF37;
 }
+
 .subtitle {
     color: #a8a8a8;
-    margin-top: 5px;
-    margin-bottom: 20px;
+    margin-top: .15rem;
+    margin-bottom: 1.2rem;
 }
+
 div[data-testid="stMetric"] {
     background: linear-gradient(135deg, #1b2029, #242832);
     border: 1px solid #343944;
-    padding: 16px;
+    padding: 15px 17px;
     border-radius: 13px;
 }
+
 div[data-testid="stMetricLabel"] p {
     color: #c4c7ce;
+}
+
+.section-note {
+    color: #a8a8a8;
+    font-size: .88rem;
+}
+
+div[data-testid="stTabs"] button {
+    font-weight: 600;
 }
 </style>
 """, unsafe_allow_html=True)
 
-# ============================================================
-# FORMAT
-# ============================================================
 
-def number(value, decimals=0):
-    if pd.isna(value):
-        return "—"
-    return f"{value:,.{decimals}f}".replace(",", "X").replace(".", ",").replace("X", ".")
-
+# ============================================================
+# 5. FUNGSI BANTU
+# ============================================================
 
 def rupiah(value, compact=False):
     if pd.isna(value):
@@ -102,125 +160,223 @@ def rupiah(value, compact=False):
 
     if compact:
         if abs(value) >= 1e9:
-            return f"Rp{number(value / 1e9, 2)} M"
-        if abs(value) >= 1e6:
-            return f"Rp{number(value / 1e6, 1)} jt"
+            hasil = f"{value/1e9:,.2f} M"
+            return "Rp" + hasil.replace(",", "X").replace(".", ",").replace("X", ".")
 
-    return "Rp" + number(value)
+        if abs(value) >= 1e6:
+            hasil = f"{value/1e6:,.1f} jt"
+            return "Rp" + hasil.replace(",", "X").replace(".", ",").replace("X", ".")
+
+    return "Rp" + f"{value:,.0f}".replace(",", ".")
+
+
+def number(value, decimals=0):
+    if pd.isna(value):
+        return "—"
+
+    return (
+        f"{value:,.{decimals}f}"
+        .replace(",", "X")
+        .replace(".", ",")
+        .replace("X", ".")
+    )
 
 
 def load_csv(filename):
-    path = DATA_DIR / filename
+    if filename is None:
+        return None
+
+    path = Path(filename)
 
     if not path.exists():
         return None
 
-    return pd.read_csv(path, encoding="utf-8-sig")
+    try:
+        return pd.read_csv(path, encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        return pd.read_csv(path, encoding="latin1")
+    except Exception as e:
+        st.warning(f"Gagal membaca {path.name}: {e}")
+        return None
 
 
 @st.cache_data(show_spinner=False)
-def load_excel(filename):
-    path = DATA_DIR / filename
+def load_excel(path_string):
+    if path_string is None:
+        return {}
+
+    path = Path(path_string)
 
     if not path.exists():
         return {}
 
-    return pd.read_excel(path, sheet_name=None)
+    try:
+        return pd.read_excel(path, sheet_name=None)
+    except Exception:
+        return {}
 
 
-def parse_dates(df):
-    if df is None or "tanggal" not in df.columns:
-        return df
+def parse_dates(frame, col="tanggal"):
+    if frame is None or col not in frame.columns:
+        return frame
 
-    df = df.copy()
-    df["tanggal"] = pd.to_datetime(df["tanggal"], errors="coerce")
-    return df.dropna(subset=["tanggal"])
+    result = frame.copy()
+    result[col] = pd.to_datetime(result[col], errors="coerce")
+
+    return result.dropna(subset=[col])
 
 
-def format_chart(fig, height=390):
+def to_numeric(frame, cols):
+    if frame is None:
+        return frame
+
+    frame = frame.copy()
+
+    for col in cols:
+        if col in frame.columns:
+            frame[col] = pd.to_numeric(
+                frame[col], errors="coerce"
+            )
+
+    return frame
+
+
+def style_fig(fig, height=390):
     fig.update_layout(
         template="plotly_dark",
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        margin=dict(l=12, r=12, t=50, b=12),
-        font=dict(color="#e8e8e8"),
-        legend_title_text=""
+        margin=dict(l=12, r=12, t=55, b=12),
+        font=dict(family="Arial", color="#e8e8e8"),
+        legend_title_text="",
+        hoverlabel=dict(bgcolor="#20242d")
     )
+
     return fig
 
 
-def show_chart(fig, key=None):
+def chart(fig, key=None):
     st.plotly_chart(
-        format_chart(fig),
+        style_fig(fig),
         use_container_width=True,
         config={"displaylogo": False},
         key=key
     )
 
 
+def missing_file_message(filename):
+    st.warning(
+        f"File dataset belum ditemukan: {filename}"
+    )
+
+
+def metric_delta(now, old):
+    if old is None or pd.isna(old) or old == 0:
+        return None
+
+    return f"{(now / old - 1) * 100:+.1f}% vs periode sebelumnya"
+
+
 # ============================================================
-# LOAD DATASET
+# 6. MEMUAT DATASET
 # ============================================================
 
-tx = load_csv(FILES["transaksi"])
+raw_tx = load_csv(FILES["transaksi"])
 forecast = load_csv(FILES["prediksi"])
 daily_agg = load_csv(FILES["agregat"])
 train = load_csv(FILES["train"])
 test = load_csv(FILES["test"])
-excel_data = load_excel(FILES["mentah"])
+
+excel_sheets = load_excel(FILES["mentah"])
+
 
 # ============================================================
-# SIDEBAR
+# 7. SIDEBAR
 # ============================================================
 
 st.sidebar.markdown("## 💛 GoldTrack")
 st.sidebar.caption("Dashboard Analitik Toko Emas Cahaya Alam")
 st.sidebar.divider()
 
-with st.sidebar.expander("Unggah / Ganti Dataset"):
-    upload_tx = st.file_uploader("Transaksi bersih", type=["csv"])
-    upload_forecast = st.file_uploader("Prediksi 7 hari", type=["csv"])
+with st.sidebar.expander("Perbarui data", expanded=False):
 
-if upload_tx:
-    tx = pd.read_csv(upload_tx)
+    uploaded_tx = st.file_uploader(
+        "Transaksi bersih (CSV)",
+        type="csv"
+    )
 
-if upload_forecast:
-    forecast = pd.read_csv(upload_forecast)
+    uploaded_forecast = st.file_uploader(
+        "Prediksi 7 hari (CSV)",
+        type="csv"
+    )
+
+    st.caption(
+        "File yang diunggah hanya berlaku selama sesi aplikasi aktif."
+    )
+
+if uploaded_tx is not None:
+    raw_tx = pd.read_csv(uploaded_tx)
+
+if uploaded_forecast is not None:
+    forecast = pd.read_csv(uploaded_forecast)
+
 
 # ============================================================
-# VALIDASI DATA TRANSAKSI
+# 8. VALIDASI DATA TRANSAKSI
 # ============================================================
 
-if tx is None:
-    st.error("File transaksi_bersih.csv tidak ditemukan.")
-    st.info("Pastikan semua dataset berada dalam satu folder dengan app.py.")
+st.markdown(
+    '<div class="main-title">💛 <span class="gold-text">GoldTrack</span></div>',
+    unsafe_allow_html=True
+)
+
+st.markdown(
+    '<div class="subtitle">Dashboard Analitik Toko Emas Cahaya Alam</div>',
+    unsafe_allow_html=True
+)
+
+st.caption(
+    "Data bersifat sintetis (dummy), bukan data operasional nyata toko."
+)
+
+if raw_tx is None:
+    missing_file_message("transaksi_bersih.csv")
     st.stop()
 
-required = [
-    "tanggal", "nama_barang", "kategori_barang",
-    "jenis_emas", "ongkos_bikin", "berat_emas",
-    "harga_emas", "total_harga_emas", "total_bayar"
+missing = [
+    col for col in REQUIRED_TX
+    if col not in raw_tx.columns
 ]
-
-missing = [col for col in required if col not in tx.columns]
 
 if missing:
-    st.error("Kolom transaksi tidak ditemukan: " + ", ".join(missing))
+    st.error(
+        "Kolom wajib tidak ditemukan: " + ", ".join(missing)
+    )
     st.stop()
 
-tx = tx.copy()
-tx["tanggal"] = pd.to_datetime(tx["tanggal"], errors="coerce")
 
-numeric_columns = [
-    "ongkos_bikin", "berat_emas", "harga_emas",
-    "total_harga_emas", "total_bayar"
+# ============================================================
+# 9. PEMBERSIHAN DATA TRANSAKSI
+# ============================================================
+
+tx = raw_tx.copy()
+
+tx["tanggal"] = pd.to_datetime(
+    tx["tanggal"], errors="coerce"
+)
+
+numeric_tx = [
+    "ongkos_bikin",
+    "berat_emas",
+    "harga_emas",
+    "total_harga_emas",
+    "total_bayar"
 ]
 
-for col in numeric_columns:
-    tx[col] = pd.to_numeric(tx[col], errors="coerce")
+tx = to_numeric(tx, numeric_tx)
 
-original_rows = len(tx)
+before = len(tx)
 
 tx = tx.dropna(
     subset=["tanggal", "total_bayar", "berat_emas"]
@@ -228,13 +384,33 @@ tx = tx.dropna(
 
 tx["tanggal"] = tx["tanggal"].dt.normalize()
 
-for col in ["nama_barang", "kategori_barang", "jenis_emas"]:
-    tx[col] = tx[col].fillna("Tidak diketahui").astype(str)
+tx["kategori_barang"] = (
+    tx["kategori_barang"]
+    .fillna("Tidak diketahui")
+    .astype(str)
+)
 
-tx = tx.sort_values("tanggal").reset_index(drop=True)
+tx["jenis_emas"] = (
+    tx["jenis_emas"]
+    .fillna("Tidak diketahui")
+    .astype(str)
+)
+
+tx["nama_barang"] = (
+    tx["nama_barang"]
+    .fillna("Tidak diketahui")
+    .astype(str)
+)
+
+tx = tx.sort_values("tanggal")
+
+if tx.empty:
+    st.error("Tidak terdapat transaksi yang valid.")
+    st.stop()
+
 
 # ============================================================
-# PERSIAPAN DATASET LAIN
+# 10. NORMALISASI DATASET PENDUKUNG
 # ============================================================
 
 forecast = parse_dates(forecast)
@@ -242,25 +418,35 @@ daily_agg = parse_dates(daily_agg)
 train = parse_dates(train)
 test = parse_dates(test)
 
-numeric_support = [
-    "total_pendapatan",
-    "jumlah_transaksi",
-    "total_berat",
-    "harga_emas",
-    "total_ongkos"
-]
+forecast = to_numeric(
+    forecast,
+    ["total_pendapatan", "jumlah_transaksi", "total_berat"]
+)
 
-for frame in [forecast, daily_agg, train, test]:
-    if frame is not None:
-        for col in numeric_support:
-            if col in frame.columns:
-                frame[col] = pd.to_numeric(frame[col], errors="coerce")
+daily_agg = to_numeric(
+    daily_agg,
+    ["jumlah_transaksi", "total_pendapatan",
+     "total_berat", "harga_emas", "total_ongkos"]
+)
+
+train = to_numeric(
+    train,
+    ["jumlah_transaksi", "total_pendapatan",
+     "total_berat", "harga_emas"]
+)
+
+test = to_numeric(
+    test,
+    ["jumlah_transaksi", "total_pendapatan",
+     "total_berat", "harga_emas"]
+)
+
 
 # ============================================================
-# FILTER
+# 11. FILTER DATA
 # ============================================================
 
-st.sidebar.header("Filter Analisis")
+st.sidebar.markdown("### Filter Analisis")
 
 min_date = tx["tanggal"].min().date()
 max_date = tx["tanggal"].max().date()
@@ -272,8 +458,13 @@ date_range = st.sidebar.date_input(
     max_value=max_date
 )
 
-categories = sorted(tx["kategori_barang"].unique())
-types = sorted(tx["jenis_emas"].unique())
+categories = sorted(
+    tx["kategori_barang"].unique().tolist()
+)
+
+types = sorted(
+    tx["jenis_emas"].unique().tolist()
+)
 
 selected_categories = st.sidebar.multiselect(
     "Kategori barang",
@@ -293,39 +484,51 @@ granularity = st.sidebar.selectbox(
     index=2
 )
 
+st.sidebar.caption(
+    "Filter memengaruhi analisis transaksi. "
+    "Prediksi ditampilkan sesuai file prediksi."
+)
+
 if not isinstance(date_range, (tuple, list)) or len(date_range) != 2:
-    st.info("Pilih tanggal awal dan tanggal akhir.")
+    st.info("Pilih tanggal awal dan akhir.")
     st.stop()
 
 if not selected_categories or not selected_types:
-    st.warning("Pilih minimal satu kategori dan satu jenis emas.")
+    st.warning(
+        "Pilih minimal satu kategori dan satu jenis emas."
+    )
     st.stop()
 
 start = pd.Timestamp(date_range[0])
 end = pd.Timestamp(date_range[1])
 
-base = tx[
+filtered_base = tx[
     tx["kategori_barang"].isin(selected_categories)
     & tx["jenis_emas"].isin(selected_types)
 ]
 
-current = base[base["tanggal"].between(start, end)].copy()
+current = filtered_base[
+    filtered_base["tanggal"].between(start, end)
+].copy()
 
 if current.empty:
-    st.warning("Tidak ada transaksi pada filter yang dipilih.")
+    st.warning(
+        "Tidak ada transaksi pada kombinasi filter dan periode yang dipilih."
+    )
     st.stop()
 
-duration = max((end - start).days + 1, 1)
+days = max((end - start).days + 1, 1)
 
-previous = base[
-    base["tanggal"].between(
-        start - pd.Timedelta(days=duration),
+previous = filtered_base[
+    filtered_base["tanggal"].between(
+        start - pd.Timedelta(days=days),
         start - pd.Timedelta(days=1)
     )
 ]
 
+
 # ============================================================
-# AGREGASI HARIAN
+# 12. AGREGASI DATA HARIAN
 # ============================================================
 
 daily = (
@@ -342,23 +545,29 @@ daily = (
 daily.index.name = "tanggal"
 
 daily[["transaksi", "pendapatan", "berat"]] = (
-    daily[["transaksi", "pendapatan", "berat"]].fillna(0)
+    daily[["transaksi", "pendapatan", "berat"]]
+    .fillna(0)
 )
 
 daily = daily.reset_index()
 
 
 def make_aggregate(data, mode):
+
     d = data.copy()
 
     if mode == "Harian":
         d["periode"] = d["tanggal"]
 
     elif mode == "Mingguan":
-        d["periode"] = d["tanggal"].dt.to_period("W").dt.start_time
+        d["periode"] = (
+            d["tanggal"].dt.to_period("W").dt.start_time
+        )
 
     else:
-        d["periode"] = d["tanggal"].dt.to_period("M").dt.start_time
+        d["periode"] = (
+            d["tanggal"].dt.to_period("M").dt.start_time
+        )
 
     return (
         d.groupby("periode", as_index=False)
@@ -373,8 +582,9 @@ def make_aggregate(data, mode):
 
 agg = make_aggregate(daily, granularity)
 
+
 # ============================================================
-# KPI
+# 13. PERHITUNGAN KPI
 # ============================================================
 
 total_revenue = current["total_bayar"].sum()
@@ -382,45 +592,41 @@ total_transactions = len(current)
 total_weight = current["berat_emas"].sum()
 average_transaction = current["total_bayar"].mean()
 
-previous_revenue = previous["total_bayar"].sum() if not previous.empty else None
-previous_count = len(previous) if not previous.empty else None
-previous_weight = previous["berat_emas"].sum() if not previous.empty else None
+previous_revenue = (
+    previous["total_bayar"].sum()
+    if not previous.empty else None
+)
 
+previous_count = (
+    len(previous) if not previous.empty else None
+)
 
-def metric_delta(now, old):
-    if old is None or pd.isna(old) or old == 0:
-        return None
-
-    return f"{(now / old - 1) * 100:+.1f}% vs periode sebelumnya"
+previous_weight = (
+    previous["berat_emas"].sum()
+    if not previous.empty else None
+)
 
 
 # ============================================================
-# HEADER
+# 14. HEADER DAN INFORMASI
 # ============================================================
-
-st.markdown(
-    '<div class="main-title">💛 <span class="gold-text">GoldTrack</span></div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">Dashboard Analitik Toko Emas Cahaya Alam</div>',
-    unsafe_allow_html=True
-)
 
 st.caption(
-    f"Periode data: {tx['tanggal'].min():%d %b %Y} – "
-    f"{tx['tanggal'].max():%d %b %Y} | "
-    f"{number(len(current))} transaksi terfilter"
+    f"Periode data: {tx['tanggal'].min():%d %b %Y} "
+    f"– {tx['tanggal'].max():%d %b %Y} | "
+    f"Menampilkan {len(current):,} transaksi terfilter"
+    .replace(",", ".")
 )
 
-if len(tx) < original_rows:
+if len(tx) < before:
     st.warning(
-        f"{original_rows - len(tx)} baris tidak digunakan karena data tidak valid."
+        f"{before-len(tx)} baris transaksi tidak digunakan "
+        "karena tanggal atau nilai transaksi tidak valid."
     )
 
+
 # ============================================================
-# KPI CARDS
+# 15. KPI DASHBOARD
 # ============================================================
 
 k1, k2, k3, k4 = st.columns(4)
@@ -448,16 +654,22 @@ k4.metric(
     rupiah(average_transaction, True)
 )
 
-st.divider()
+st.write("")
+
+
+# ============================================================
+# 16. NAVIGASI DASHBOARD
+# ============================================================
 
 tabs = st.tabs([
-    "📊 Ringkasan",
-    "📈 Pola Penjualan",
-    "💍 Analisis Produk",
-    "🪙 Harga Emas",
-    "🔮 Prediksi",
-    "🗂️ Dataset & Model"
+    "Ringkasan",
+    "Pola Penjualan",
+    "Produk",
+    "Harga Emas",
+    "Prediksi",
+    "Data"
 ])
+
 
 # ============================================================
 # TAB 1 - RINGKASAN
@@ -465,10 +677,13 @@ tabs = st.tabs([
 
 with tabs[0]:
 
-    left, right = st.columns([1.6, 1])
+    left, right = st.columns([1.65, 1])
 
     with left:
-        st.subheader("Tren Pendapatan")
+
+        st.subheader(
+            f"Tren Pendapatan {granularity}"
+        )
 
         fig = px.area(
             agg,
@@ -478,34 +693,45 @@ with tabs[0]:
             color_discrete_sequence=[GOLD]
         )
 
-        fig.update_layout(
-            xaxis_title=None,
-            yaxis_title="Pendapatan (Rp)"
+        fig.update_traces(
+            line_width=2,
+            fillcolor="rgba(212,175,55,0.16)"
         )
 
-        show_chart(fig, "revenue_trend")
+        fig.update_layout(
+            yaxis_title="Pendapatan (Rp)",
+            xaxis_title=None
+        )
+
+        chart(fig, "overview_revenue")
 
     with right:
+
         st.subheader("Komposisi Jenis Emas")
 
-        mix = current.groupby(
-            "jenis_emas",
-            as_index=False
-        )["total_bayar"].sum()
+        mix = (
+            current.groupby("jenis_emas", as_index=False)
+            ["total_bayar"].sum()
+        )
 
         fig = px.pie(
             mix,
             names="jenis_emas",
             values="total_bayar",
-            hole=0.6,
+            hole=.62,
             color_discrete_sequence=PALETTE
         )
 
-        show_chart(fig, "gold_mix")
+        fig.update_layout(
+            legend=dict(orientation="h", y=-.15)
+        )
+
+        chart(fig, "overview_mix")
 
     c1, c2 = st.columns(2)
 
     with c1:
+
         st.subheader("Distribusi Nilai Transaksi")
 
         fig = px.histogram(
@@ -520,27 +746,43 @@ with tabs[0]:
             yaxis_title="Frekuensi"
         )
 
-        show_chart(fig, "transaction_distribution")
+        chart(fig, "overview_hist")
 
     with c2:
-        st.subheader("Ringkasan Transaksi")
 
-        st.metric("Median transaksi", rupiah(current["total_bayar"].median()))
-        st.metric("Transaksi tertinggi", rupiah(current["total_bayar"].max()))
-        st.metric("Transaksi terendah", rupiah(current["total_bayar"].min()))
-        st.metric("Rata-rata transaksi per hari", number(total_transactions / duration, 1))
+        st.subheader("Ringkasan Periode")
+
+        st.metric(
+            "Median Transaksi",
+            rupiah(current["total_bayar"].median())
+        )
+
+        st.metric(
+            "Transaksi Tertinggi",
+            rupiah(current["total_bayar"].max())
+        )
+
+        st.metric(
+            "Transaksi Terendah",
+            rupiah(current["total_bayar"].min())
+        )
+
+        st.metric(
+            "Rata-rata Transaksi per Hari",
+            number(total_transactions / days, 1)
+        )
 
     peak = agg.loc[agg["pendapatan"].idxmax()]
     low = agg.loc[agg["pendapatan"].idxmin()]
 
     st.info(
-        f"Pendapatan tertinggi terjadi pada "
+        f"**Insight:** Pendapatan tertinggi terjadi pada "
         f"{pd.Timestamp(peak['periode']):%d %b %Y} "
-        f"({rupiah(peak['pendapatan'])}). "
-        f"Pendapatan terendah terjadi pada "
+        f"({rupiah(peak['pendapatan'])}), sedangkan terendah pada "
         f"{pd.Timestamp(low['periode']):%d %b %Y} "
         f"({rupiah(low['pendapatan'])})."
     )
+
 
 # ============================================================
 # TAB 2 - POLA PENJUALAN
@@ -548,28 +790,32 @@ with tabs[0]:
 
 with tabs[1]:
 
-    st.subheader("Pola Pendapatan Berdasarkan Bulan")
+    st.subheader("Pola Penjualan Berdasarkan Waktu")
 
     month_data = daily.assign(
         tahun=daily["tanggal"].dt.year,
         bulan=daily["tanggal"].dt.month
     )
 
-    month_data = month_data.groupby(
-        ["tahun", "bulan"],
-        as_index=False
-    ).agg(
-        pendapatan_harian=("pendapatan", "mean"),
-        transaksi_harian=("transaksi", "mean")
+    month_data = (
+        month_data.groupby(
+            ["tahun", "bulan"], as_index=False
+        )
+        .agg(
+            pendapatan_harian=("pendapatan", "mean"),
+            transaksi_harian=("transaksi", "mean")
+        )
     )
 
-    months = [
-        "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-        "Jul", "Agu", "Sep", "Okt", "Nov", "Des"
+    month_names = [
+        "Jan", "Feb", "Mar", "Apr",
+        "Mei", "Jun", "Jul", "Agu",
+        "Sep", "Okt", "Nov", "Des"
     ]
 
-    month_data["nama_bulan"] = month_data["bulan"].map(
-        dict(enumerate(months, 1))
+    month_data["nama_bulan"] = (
+        month_data["bulan"]
+        .map(dict(enumerate(month_names, 1)))
     )
 
     fig = px.line(
@@ -578,7 +824,7 @@ with tabs[1]:
         y="pendapatan_harian",
         color="tahun",
         markers=True,
-        category_orders={"nama_bulan": months},
+        category_orders={"nama_bulan": month_names},
         color_discrete_sequence=PALETTE
     )
 
@@ -587,29 +833,30 @@ with tabs[1]:
         yaxis_title="Rata-rata pendapatan harian (Rp)"
     )
 
-    show_chart(fig, "monthly_sales")
+    chart(fig, "monthly_pattern")
 
-    st.subheader("Pola Penjualan Berdasarkan Hari")
-
-    weekdays = [
-        "Senin", "Selasa", "Rabu", "Kamis",
-        "Jumat", "Sabtu", "Minggu"
+    weekday_names = [
+        "Senin", "Selasa", "Rabu",
+        "Kamis", "Jumat", "Sabtu", "Minggu"
     ]
 
-    weekday = daily.assign(
-        hari=daily["tanggal"].dt.dayofweek
-    ).groupby("hari", as_index=False).agg(
-        transaksi=("transaksi", "mean"),
-        pendapatan=("pendapatan", "mean")
+    weekday = (
+        daily.assign(hari=daily["tanggal"].dt.dayofweek)
+        .groupby("hari", as_index=False)
+        .agg(
+            transaksi=("transaksi", "mean"),
+            pendapatan=("pendapatan", "mean")
+        )
     )
 
-    weekday["nama_hari"] = weekday["hari"].map(
-        dict(enumerate(weekdays))
+    weekday["nama_hari"] = (
+        weekday["hari"].map(dict(enumerate(weekday_names)))
     )
 
-    c1, c2 = st.columns(2)
+    a, b = st.columns(2)
 
-    with c1:
+    with a:
+
         fig = px.bar(
             weekday,
             x="nama_hari",
@@ -619,12 +866,13 @@ with tabs[1]:
 
         fig.update_layout(
             xaxis_title=None,
-            yaxis_title="Rata-rata transaksi"
+            yaxis_title="Rata-rata transaksi per hari"
         )
 
-        show_chart(fig, "weekday_transactions")
+        chart(fig, "weekday_tx")
 
-    with c2:
+    with b:
+
         fig = px.bar(
             weekday,
             x="nama_hari",
@@ -634,47 +882,21 @@ with tabs[1]:
 
         fig.update_layout(
             xaxis_title=None,
-            yaxis_title="Rata-rata pendapatan (Rp)"
+            yaxis_title="Rata-rata pendapatan per hari (Rp)"
         )
 
-        show_chart(fig, "weekday_revenue")
+        chart(fig, "weekday_rev")
 
     best_day = weekday.loc[
-        weekday["pendapatan"].idxmax(), "nama_hari"
+        weekday["pendapatan"].idxmax(),
+        "nama_hari"
     ]
 
     st.info(
-        f"Rata-rata pendapatan harian tertinggi terjadi pada hari {best_day}."
+        f"**Insight:** Rata-rata pendapatan harian tertinggi "
+        f"terjadi pada hari **{best_day}**."
     )
 
-    # Memanfaatkan dataset agregat harian
-    st.subheader("Informasi Data Agregat Harian")
-
-    if daily_agg is not None:
-
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric("Jumlah data agregat", number(len(daily_agg)))
-
-        if "total_pendapatan" in daily_agg.columns:
-            c2.metric(
-                "Total pendapatan agregat",
-                rupiah(daily_agg["total_pendapatan"].sum(), True)
-            )
-
-        if "jumlah_transaksi" in daily_agg.columns:
-            c3.metric(
-                "Total transaksi agregat",
-                number(daily_agg["jumlah_transaksi"].sum())
-            )
-
-        st.caption(
-            "Data agregat harian digunakan sebagai sumber informasi "
-            "fitur dan ringkasan historis."
-        )
-
-    else:
-        st.warning("Dataset harian_agregat.csv belum ditemukan.")
 
 # ============================================================
 # TAB 3 - ANALISIS PRODUK
@@ -682,22 +904,24 @@ with tabs[1]:
 
 with tabs[2]:
 
-    st.subheader("Kontribusi Pendapatan per Kategori")
+    st.subheader("Kontribusi Kategori Barang")
 
-    category = current.groupby(
-        "kategori_barang",
-        as_index=False
-    ).agg(
-        pendapatan=("total_bayar", "sum"),
-        transaksi=("total_bayar", "size"),
-        berat=("berat_emas", "sum")
-    ).sort_values("pendapatan", ascending=False)
+    category_summary = (
+        current.groupby("kategori_barang", as_index=False)
+        .agg(
+            pendapatan=("total_bayar", "sum"),
+            transaksi=("total_bayar", "size"),
+            berat=("berat_emas", "sum")
+        )
+        .sort_values("pendapatan", ascending=False)
+    )
 
-    c1, c2 = st.columns([1.3, 1])
+    a, b = st.columns([1.3, 1])
 
-    with c1:
+    with a:
+
         fig = px.bar(
-            category,
+            category_summary,
             x="kategori_barang",
             y="pendapatan",
             color_discrete_sequence=[GOLD],
@@ -709,32 +933,36 @@ with tabs[2]:
             yaxis_title="Pendapatan (Rp)"
         )
 
-        show_chart(fig, "category_revenue")
+        chart(fig, "category_revenue")
 
-    with c2:
+    with b:
+
         fig = px.pie(
-            category,
+            category_summary,
             names="kategori_barang",
             values="transaksi",
-            hole=0.55,
+            hole=.55,
             color_discrete_sequence=PALETTE
         )
 
-        show_chart(fig, "category_share")
+        fig.update_layout(
+            legend=dict(orientation="h", y=-.15)
+        )
+
+        chart(fig, "category_mix")
 
     st.subheader("10 Produk dengan Transaksi Terbanyak")
 
-    products = current.groupby(
-        "nama_barang",
-        as_index=False
-    ).agg(
-        transaksi=("total_bayar", "size"),
-        pendapatan=("total_bayar", "sum"),
-        berat=("berat_emas", "sum")
-    ).sort_values(
-        "transaksi",
-        ascending=False
-    ).head(10)
+    products = (
+        current.groupby("nama_barang", as_index=False)
+        .agg(
+            transaksi=("total_bayar", "size"),
+            pendapatan=("total_bayar", "sum"),
+            berat=("berat_emas", "sum")
+        )
+        .sort_values("transaksi", ascending=False)
+        .head(10)
+    )
 
     fig = px.bar(
         products.sort_values("transaksi"),
@@ -749,59 +977,31 @@ with tabs[2]:
         yaxis_title=None
     )
 
-    show_chart(fig, "top_products")
+    chart(fig, "top_products")
 
     st.dataframe(
-        category,
+        category_summary,
         use_container_width=True,
         hide_index=True
     )
 
     st.subheader("Perbandingan Barang Lama dan Barang Baru")
 
-    type_summary = current.groupby(
-        "jenis_emas",
-        as_index=False
-    ).agg(
-        transaksi=("total_bayar", "size"),
-        pendapatan=("total_bayar", "sum"),
-        total_ongkos=("ongkos_bikin", "sum"),
-        berat=("berat_emas", "sum")
+    type_summary = (
+        current.groupby("jenis_emas", as_index=False)
+        .agg(
+            transaksi=("total_bayar", "size"),
+            pendapatan=("total_bayar", "sum"),
+            total_ongkos=("ongkos_bikin", "sum"),
+            berat=("berat_emas", "sum")
+        )
     )
 
-    type_summary["kontribusi_pendapatan_%"] = (
-        type_summary["pendapatan"]
-        / type_summary["pendapatan"].sum()
-        * 100
-    )
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        fig = px.pie(
-            type_summary,
-            names="jenis_emas",
-            values="pendapatan",
-            hole=0.55,
-            color_discrete_sequence=PALETTE
+    if not type_summary.empty:
+        type_summary["kontribusi_pendapatan_%"] = (
+            type_summary["pendapatan"]
+            / type_summary["pendapatan"].sum() * 100
         )
-
-        show_chart(fig, "old_new_revenue")
-
-    with c2:
-        fig = px.bar(
-            type_summary,
-            x="jenis_emas",
-            y="transaksi",
-            color_discrete_sequence=[GOLD]
-        )
-
-        fig.update_layout(
-            xaxis_title=None,
-            yaxis_title="Jumlah transaksi"
-        )
-
-        show_chart(fig, "old_new_transactions")
 
     st.dataframe(
         type_summary,
@@ -809,17 +1009,24 @@ with tabs[2]:
         hide_index=True
     )
 
+
 # ============================================================
 # TAB 4 - HARGA EMAS
 # ============================================================
 
 with tabs[3]:
 
-    st.subheader("Pergerakan Harga Emas")
+    st.subheader("Pergerakan Harga Emas dan Aktivitas Penjualan")
 
     price_data = daily.dropna(subset=["harga_emas"])
 
-    if not price_data.empty:
+    if price_data.empty:
+
+        st.info(
+            "Data harga emas tidak tersedia pada periode yang dipilih."
+        )
+
+    else:
 
         fig = go.Figure()
 
@@ -828,8 +1035,8 @@ with tabs[3]:
                 x=price_data["tanggal"],
                 y=price_data["harga_emas"],
                 mode="lines",
-                name="Harga emas per gram",
-                line=dict(color=GOLD, width=3)
+                name="Harga emas / gram",
+                line=dict(color=GOLD, width=2.5)
             )
         )
 
@@ -838,25 +1045,27 @@ with tabs[3]:
             yaxis_title="Harga emas per gram (Rp)"
         )
 
-        show_chart(fig, "gold_price")
+        chart(fig, "gold_price")
 
-        c1, c2 = st.columns(2)
+        a, b = st.columns(2)
 
-        c1.metric(
-            "Harga emas rata-rata",
+        a.metric(
+            "Harga Emas Rata-rata",
             rupiah(price_data["harga_emas"].mean())
         )
 
-        if len(price_data) > 1:
-            change = (
+        change = (
+            (
                 price_data["harga_emas"].iloc[-1]
                 / price_data["harga_emas"].iloc[0] - 1
             ) * 100
+            if len(price_data) > 1 else np.nan
+        )
 
-            c2.metric(
-                "Perubahan harga",
-                f"{change:+.2f}%"
-            )
+        b.metric(
+            "Perubahan Harga dalam Periode",
+            f"{change:+.2f}%" if pd.notna(change) else "—"
+        )
 
         corr = price_data[
             ["harga_emas", "pendapatan", "transaksi"]
@@ -867,21 +1076,20 @@ with tabs[3]:
         c1, c2 = st.columns(2)
 
         c1.metric(
-            "Korelasi dengan pendapatan",
+            "Korelasi dengan Pendapatan",
             number(corr.loc["harga_emas", "pendapatan"], 3)
         )
 
         c2.metric(
-            "Korelasi dengan jumlah transaksi",
+            "Korelasi dengan Jumlah Transaksi",
             number(corr.loc["harga_emas", "transaksi"], 3)
         )
 
         st.caption(
-            "Korelasi merupakan hubungan statistik dan bukan bukti sebab-akibat."
+            "Korelasi menunjukkan hubungan statistik, "
+            "bukan bukti bahwa perubahan harga menyebabkan perubahan penjualan."
         )
 
-    else:
-        st.info("Data harga emas tidak tersedia.")
 
 # ============================================================
 # TAB 5 - PREDIKSI
@@ -891,38 +1099,49 @@ with tabs[4]:
 
     st.subheader("Prediksi Pendapatan 7 Hari ke Depan")
 
+    st.caption(
+        "Prediksi ditampilkan berdasarkan file prediksi_7_hari.csv."
+    )
+
     if forecast is None:
 
-        st.warning("File prediksi_7_hari.csv tidak ditemukan.")
+        missing_file_message(FILES["prediksi"])
 
     else:
 
-        required_forecast = [
+        needed = [
             "tanggal",
             "total_pendapatan",
             "jumlah_transaksi",
             "total_berat"
         ]
 
-        missing_forecast = [
-            col for col in required_forecast
+        absent = [
+            col for col in needed
             if col not in forecast.columns
         ]
 
-        if missing_forecast:
+        if absent:
 
             st.error(
                 "Kolom prediksi tidak ditemukan: "
-                + ", ".join(missing_forecast)
+                + ", ".join(absent)
             )
 
         else:
 
-            forecast = forecast.dropna(
-                subset=["tanggal"]
-            ).sort_values("tanggal")
+            forecast = (
+                forecast.dropna(subset=["tanggal"])
+                .sort_values("tanggal")
+            )
 
-            if not forecast.empty:
+            if forecast.empty:
+
+                st.info(
+                    "File prediksi tidak memiliki tanggal yang valid."
+                )
+
+            else:
 
                 fig = px.bar(
                     forecast,
@@ -937,36 +1156,37 @@ with tabs[4]:
                     yaxis_title="Prediksi pendapatan (Rp)"
                 )
 
-                show_chart(fig, "forecast_chart")
+                chart(fig, "forecast_revenue")
 
-                c1, c2, c3 = st.columns(3)
+                m1, m2, m3 = st.columns(3)
 
-                c1.metric(
-                    "Total prediksi pendapatan",
+                m1.metric(
+                    "Total Prediksi Pendapatan",
                     rupiah(forecast["total_pendapatan"].sum(), True)
                 )
 
-                c2.metric(
-                    "Rata-rata pendapatan per hari",
+                m2.metric(
+                    "Rata-rata Pendapatan / Hari",
                     rupiah(forecast["total_pendapatan"].mean(), True)
                 )
 
-                c3.metric(
-                    "Prediksi berat emas",
+                m3.metric(
+                    "Prediksi Berat Emas",
                     f"{number(forecast['total_berat'].sum(), 2)} gram"
                 )
 
                 display_forecast = forecast.rename(
                     columns={
                         "tanggal": "Tanggal",
-                        "total_pendapatan": "Prediksi Pendapatan",
-                        "jumlah_transaksi": "Prediksi Jumlah Transaksi",
-                        "total_berat": "Prediksi Berat (Gram)"
+                        "total_pendapatan": "Prediksi pendapatan (Rp)",
+                        "jumlah_transaksi": "Prediksi jumlah transaksi",
+                        "total_berat": "Prediksi berat (gram)"
                     }
                 ).copy()
 
                 display_forecast["Tanggal"] = (
-                    display_forecast["Tanggal"].dt.strftime("%d-%m-%Y")
+                    display_forecast["Tanggal"]
+                    .dt.strftime("%d-%m-%Y")
                 )
 
                 st.dataframe(
@@ -977,26 +1197,193 @@ with tabs[4]:
 
     st.divider()
 
-    st.subheader("Informasi Data Training dan Testing")
+    st.subheader("Informasi Dataset Pengujian Model")
+
+    if test is not None:
+
+        st.caption(
+            f"Dataset pengujian tersedia: {len(test):,} baris."
+        )
+
+        if "total_pendapatan" in test.columns:
+
+            fig = px.line(
+                test,
+                x="tanggal",
+                y="total_pendapatan",
+                color_discrete_sequence=[COPPER]
+            )
+
+            fig.update_layout(
+                xaxis_title=None,
+                yaxis_title="Pendapatan aktual (Rp)"
+            )
+
+            chart(fig, "test_actual")
+
+        st.info(
+            "Dataset test berisi nilai aktual dan fitur model. "
+            "File prediksi aktual-versus-prediksi per baris "
+            "belum tersedia, sehingga MAE, RMSE, dan WAPE "
+            "belum dihitung."
+        )
+
+    else:
+
+        missing_file_message(FILES["test"])
+
+
+# ============================================================
+# TAB 6 - DATASET & MODEL
+# ============================================================
+
+with tabs[5]:
+
+    st.subheader("Ringkasan Enam Dataset")
+
+    dataset_info = []
+
+    datasets = [
+        ("Transaksi bersih", tx),
+        ("Prediksi 7 hari", forecast),
+        ("Agregat harian", daily_agg),
+        ("Fitur train", train),
+        ("Fitur test", test)
+    ]
+
+    for label, frame in datasets:
+
+        dataset_info.append({
+            "Dataset": label,
+            "Jumlah baris": len(frame) if frame is not None else 0,
+            "Jumlah kolom": len(frame.columns) if frame is not None else 0,
+            "Status": (
+                "Tersedia" if frame is not None
+                else "Tidak ditemukan"
+            )
+        })
+
+    raw_excel = (
+        excel_sheets.get("Data Transaksi")
+        if excel_sheets else None
+    )
+
+    dataset_info.append({
+        "Dataset": "Transaksi mentah (Excel)",
+        "Jumlah baris": len(raw_excel) if raw_excel is not None else 0,
+        "Jumlah kolom": len(raw_excel.columns) if raw_excel is not None else 0,
+        "Status": (
+            "Tersedia" if raw_excel is not None
+            else "Tidak ditemukan"
+        )
+    })
+
+    st.dataframe(
+        pd.DataFrame(dataset_info),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    # --------------------------------------------------------
+    # DATA MENTAH DAN BERSIH
+    # --------------------------------------------------------
+
+    st.subheader("Pemeriksaan Data Mentah dan Data Bersih")
+
+    if raw_excel is not None:
+
+        raw_excel = raw_excel.copy()
+
+        if "tanggal" in raw_excel.columns:
+            raw_excel["tanggal"] = pd.to_datetime(
+                raw_excel["tanggal"],
+                errors="coerce"
+            )
+
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric(
+            "Baris Transaksi Mentah",
+            number(len(raw_excel))
+        )
+
+        c2.metric(
+            "Baris Transaksi Bersih",
+            number(len(tx))
+        )
+
+        c3.metric(
+            "Selisih Jumlah Baris",
+            number(len(raw_excel) - len(tx))
+        )
+
+        st.caption(
+            "Selisih jumlah baris merupakan perbandingan jumlah record, "
+            "bukan otomatis berarti seluruh record yang berbeda adalah data error."
+        )
+
+        if "total_bayar" in raw_excel.columns:
+
+            raw_total = pd.to_numeric(
+                raw_excel["total_bayar"],
+                errors="coerce"
+            ).sum()
+
+            clean_total = tx["total_bayar"].sum()
+
+            c1, c2 = st.columns(2)
+
+            c1.metric(
+                "Total Nilai Transaksi Mentah",
+                rupiah(raw_total, True)
+            )
+
+            c2.metric(
+                "Total Nilai Transaksi Bersih",
+                rupiah(clean_total, True)
+            )
+
+    else:
+
+        missing_file_message(FILES["mentah"])
+
+    # --------------------------------------------------------
+    # INFORMASI TRAINING DAN TESTING
+    # --------------------------------------------------------
+
+    st.subheader("Informasi Fitur Model")
 
     if train is not None and test is not None:
 
         c1, c2, c3 = st.columns(3)
 
-        c1.metric("Jumlah data training", number(len(train)))
-        c2.metric("Jumlah data testing", number(len(test)))
-        c3.metric("Jumlah kolom fitur", number(len(train.columns) - 2))
-
-        st.caption(
-            "Data train dan test menyediakan fitur harian serta nilai aktual. "
-            "File prediksi per baris untuk data test belum tersedia, "
-            "sehingga metrik evaluasi model belum dihitung."
+        c1.metric(
+            "Jumlah Data Train",
+            number(len(train))
         )
 
-        if "total_pendapatan" in train.columns:
+        c2.metric(
+            "Jumlah Data Test",
+            number(len(test))
+        )
+
+        c3.metric(
+            "Jumlah Kolom Train",
+            number(len(train.columns))
+        )
+
+        st.caption(
+            "Dataset train dan test menyediakan fitur harian "
+            "serta target aktual total_pendapatan."
+        )
+
+        if (
+            "total_pendapatan" in train.columns
+            and "total_pendapatan" in test.columns
+        ):
 
             compare = pd.DataFrame({
-                "Dataset": ["Training", "Testing"],
+                "Bagian": ["Train", "Test"],
                 "Rata-rata pendapatan aktual": [
                     train["total_pendapatan"].mean(),
                     test["total_pendapatan"].mean()
@@ -1005,7 +1392,7 @@ with tabs[4]:
 
             fig = px.bar(
                 compare,
-                x="Dataset",
+                x="Bagian",
                 y="Rata-rata pendapatan aktual",
                 color_discrete_sequence=[GOLD],
                 text_auto=".2s"
@@ -1016,148 +1403,23 @@ with tabs[4]:
                 yaxis_title="Rata-rata pendapatan (Rp)"
             )
 
-            show_chart(fig, "train_test")
+            chart(fig, "train_test_compare")
 
     else:
-        st.warning("Dataset train atau test belum ditemukan.")
 
-# ============================================================
-# TAB 6 - DATASET & MODEL
-# ============================================================
+        st.warning(
+            "Dataset train dan/atau test belum tersedia."
+        )
 
-with tabs[5]:
+    # --------------------------------------------------------
+    # PREVIEW TRANSAKSI
+    # --------------------------------------------------------
 
-    st.subheader("Ringkasan Enam Dataset")
+    st.subheader("Pratinjau Data Transaksi")
 
-    dataset_list = [
-        ("Transaksi Bersih", tx),
-        ("Prediksi 7 Hari", forecast),
-        ("Agregat Harian", daily_agg),
-        ("Fitur Training", train),
-        ("Fitur Testing", test)
-    ]
-
-    dataset_summary = []
-
-    for name, frame in dataset_list:
-
-        dataset_summary.append({
-            "Dataset": name,
-            "Jumlah Baris": len(frame) if frame is not None else 0,
-            "Jumlah Kolom": len(frame.columns) if frame is not None else 0,
-            "Status": "Tersedia" if frame is not None else "Tidak tersedia"
-        })
-
-    raw_excel = excel_data.get("Data Transaksi") if excel_data else None
-
-    dataset_summary.append({
-        "Dataset": "Transaksi Mentah Excel",
-        "Jumlah Baris": len(raw_excel) if raw_excel is not None else 0,
-        "Jumlah Kolom": len(raw_excel.columns) if raw_excel is not None else 0,
-        "Status": "Tersedia" if raw_excel is not None else "Tidak tersedia"
-    })
-
-    st.dataframe(
-        pd.DataFrame(dataset_summary),
-        use_container_width=True,
-        hide_index=True
+    st.caption(
+        f"Menampilkan maksimal 1.000 dari {len(current):,} transaksi terfilter."
     )
-
-    st.divider()
-
-    st.subheader("Perbandingan Data Mentah dan Bersih")
-
-    if raw_excel is not None:
-
-        raw_excel = raw_excel.copy()
-
-        raw_excel["tanggal"] = pd.to_datetime(
-            raw_excel["tanggal"],
-            errors="coerce"
-        )
-
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric(
-            "Transaksi mentah",
-            number(len(raw_excel))
-        )
-
-        c2.metric(
-            "Transaksi bersih",
-            number(len(tx))
-        )
-
-        c3.metric(
-            "Selisih jumlah baris",
-            number(len(raw_excel) - len(tx))
-        )
-
-        raw_total = pd.to_numeric(
-            raw_excel["total_bayar"],
-            errors="coerce"
-        ).sum()
-
-        clean_total = tx["total_bayar"].sum()
-
-        c1, c2 = st.columns(2)
-
-        c1.metric(
-            "Total nilai transaksi mentah",
-            rupiah(raw_total, True)
-        )
-
-        c2.metric(
-            "Total nilai transaksi bersih",
-            rupiah(clean_total, True)
-        )
-
-        st.caption(
-            "Selisih jumlah baris tidak otomatis berarti seluruh baris "
-            "yang berbeda merupakan data error."
-        )
-
-    else:
-
-        st.warning("File Excel transaksi mentah tidak ditemukan.")
-
-    st.divider()
-
-    st.subheader("Informasi Dataset Training dan Testing")
-
-    if train is not None and test is not None:
-
-        st.write("**Kolom pada dataset training:**")
-
-        st.write(", ".join(train.columns.astype(str)))
-
-        st.write("**Kolom pada dataset testing:**")
-
-        st.write(", ".join(test.columns.astype(str)))
-
-        c1, c2 = st.columns(2)
-
-        with c1:
-            st.write("Preview data training")
-            st.dataframe(
-                train.head(10),
-                use_container_width=True,
-                hide_index=True
-            )
-
-        with c2:
-            st.write("Preview data testing")
-            st.dataframe(
-                test.head(10),
-                use_container_width=True,
-                hide_index=True
-            )
-
-    st.divider()
-
-    st.subheader("Data Transaksi Terfilter")
-
-    st.caption(f"Menampilkan {number(len(current))} transaksi.")
 
     st.dataframe(
         current.head(1000),
@@ -1166,22 +1428,23 @@ with tabs[5]:
     )
 
     st.download_button(
-        "⬇️ Download Data Transaksi",
+        "⬇️ Unduh Transaksi Terfilter (CSV)",
         data=current.to_csv(index=False).encode("utf-8-sig"),
         file_name="goldtrack_transaksi_terfilter.csv",
         mime="text/csv"
     )
 
+
 # ============================================================
-# FOOTER
+# 17. FOOTER
 # ============================================================
 
 st.sidebar.divider()
 
 st.sidebar.caption(
-    "GoldTrack | Toko Emas Cahaya Alam"
+    "GoldTrack | Dashboard Analitik Toko Emas Cahaya Alam"
 )
 
 st.sidebar.caption(
-    "Data sintetis/dummy untuk kebutuhan pembelajaran dan analisis."
+    "Data sintetis/dummy untuk keperluan pembelajaran dan analisis."
 )
