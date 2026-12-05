@@ -295,7 +295,6 @@ excel_sheets = load_excel(FILES["mentah"])
 # ============================================================
 
 st.sidebar.markdown("## GoldTrack | Toko Emas Cahaya Alam")
-st.sidebar.caption("Dashboard Analitik Toko Emas Cahaya Alam")
 st.sidebar.divider()
 
 with st.sidebar.expander("Perbarui data", expanded=False):
