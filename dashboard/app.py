@@ -326,12 +326,7 @@ if uploaded_forecast is not None:
 # ============================================================
 
 st.markdown(
-    '<div class="main-title">💛 <span class="gold-text">GoldTrack</span></div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">Dashboard Analitik Toko Emas Cahaya Alam</div>',
+    '<div class="main-title"><span class="gold-text">GoldTrack | Dashboard Analitik Toko Emas Cahaya Alam</span></div>',
     unsafe_allow_html=True
 )
 
