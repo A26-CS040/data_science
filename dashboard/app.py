@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -295,7 +294,7 @@ excel_sheets = load_excel(FILES["mentah"])
 # 7. SIDEBAR
 # ============================================================
 
-st.sidebar.markdown("## 💛 GoldTrack")
+st.sidebar.markdown("## GoldTrack | Toko Emas Cahaya Alam")
 st.sidebar.caption("Dashboard Analitik Toko Emas Cahaya Alam")
 st.sidebar.divider()
 
