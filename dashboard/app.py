@@ -334,7 +334,7 @@ st.markdown("""
         margin:0;
         letter-spacing:1px;
     ">
-        GoldTrack
+        GoldTrack | Toko Emas Cahaya Alam
     </h1>
 </div>
 <p style="
