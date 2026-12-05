@@ -36,6 +36,17 @@ def cari_file(nama):
 
     return None
 
+
+# Daftar lokasi dataset
+FILES = {
+    "transaksi": cari_file("transaksi_bersih.csv"),
+    "prediksi": cari_file("prediksi_7_hari.csv"),
+    "harian": cari_file("harian_agregat.csv"),
+    "train": cari_file("fitur_harian_train.csv"),
+    "test": cari_file("fitur_harian_test.csv"),
+}
+
+
 # ============================================================
 # STYLE
 # ============================================================
